@@ -114,10 +114,11 @@ export default function HomePage() {
         </section>
 
         {/* Feed Posts */}
-        {posts.map((post) => (
+        {posts.map((post, idx) => (
           <PostCard
             key={post.id}
             post={post}
+            prioritizeLcp={idx === 0}
             onToggleLike={toggleLikePost}
             onToggleSave={toggleSavePost}
             onOpenComments={(p) => setCommentPostId(p.id)}

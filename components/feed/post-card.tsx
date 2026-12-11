@@ -20,6 +20,7 @@ import { getCarouselDotIndices } from "@/lib/serambi-helpers";
 
 type PostCardProps = {
   post: PostItem;
+  prioritizeLcp?: boolean;
   onToggleLike: (postId: string) => void;
   onToggleSave: (postId: string) => void;
   onOpenComments: (post: PostItem) => void;
@@ -29,6 +30,7 @@ type PostCardProps = {
 /** Kartu postingan feed 4:5 dengan dukungan karusel, double-tap like, dan aksi interaktif. */
 export function PostCard({
   post,
+  prioritizeLcp = false,
   onToggleLike,
   onToggleSave,
   onOpenComments,
@@ -117,6 +119,7 @@ export function PostCard({
                 alt={item.alt}
                 fill
                 sizes="430px"
+                loading={prioritizeLcp && idx === 0 ? "eager" : undefined}
                 className="object-cover"
                 style={
                   post.filterStyle && post.filterStyle !== "none"
