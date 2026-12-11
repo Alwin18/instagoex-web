@@ -21,12 +21,12 @@ import { BottomNav } from "@/components/layout/bottom-nav";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { useSerambi } from "@/components/providers/serambi-state";
 import { AVATARS } from "@/lib/mock-serambi";
+import { formatCompactCountId } from "@/lib/serambi-helpers";
 
 /** Screen 02 — Reels (Vertical Snap-Scroll Video Feed, Tab Reels/Teman, & Aksi Kanan). */
 export default function ReelsPage() {
   const {
     user,
-    posts,
     reels,
     toggleLikeReel,
     toggleSaveReel,
@@ -35,12 +35,13 @@ export default function ReelsPage() {
 
   const [tab, setTab] = useState<"reels" | "friends">("reels");
   const [expandedCaptions, setExpandedCaptions] = useState<Record<string, boolean>>({});
-  const [commentsOpen, setCommentsOpen] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
+  const [commentReelId, setCommentReelId] = useState<string | null>(null);
+  const [shareReelId, setShareReelId] = useState<string | null>(null);
 
   const visibleReels =
     tab === "friends" ? reels.filter((r) => r.friendsMode) : reels;
-  const fallbackPostForSheet = posts[0] ?? null;
+  const activeCommentReel = reels.find((r) => r.id === commentReelId) ?? null;
+  const activeShareReel = reels.find((r) => r.id === shareReelId) ?? null;
 
   return (
     <MobileShell viewport="fixed">
@@ -49,6 +50,7 @@ export default function ReelsPage() {
           const isExpanded = Boolean(expandedCaptions[reel.id]);
           const shortCaption =
             reel.caption.length > 82 ? `${reel.caption.slice(0, 82)}...` : reel.caption;
+          const formattedLikes = formatCompactCountId(reel.likesCount);
 
           return (
             <section
@@ -182,7 +184,7 @@ export default function ReelsPage() {
                 <div className="flex flex-col items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    aria-label={`Suka ${reel.likesDisplay}`}
+                    aria-label={`Suka ${formattedLikes}`}
                     aria-pressed={reel.isLiked}
                     onClick={() => toggleLikeReel(reel.id)}
                     className={cn(
@@ -192,14 +194,14 @@ export default function ReelsPage() {
                   >
                     <HeartIcon active={reel.isLiked} className="w-7 h-7" />
                     <span className="font-mono text-[11px] text-on-video tabular-nums">
-                      {reel.likesDisplay}
+                      {formattedLikes}
                     </span>
                   </button>
 
                   <button
                     type="button"
                     aria-label={`${reel.commentsCount} komentar`}
-                    onClick={() => setCommentsOpen(true)}
+                    onClick={() => setCommentReelId(reel.id)}
                     className="min-w-[44px] min-h-[44px] flex flex-col items-center justify-center gap-1 text-on-video"
                   >
                     <CommentIcon className="w-7 h-7" />
@@ -222,7 +224,7 @@ export default function ReelsPage() {
                   <button
                     type="button"
                     aria-label={`Bagikan ${reel.sharesDisplay}`}
-                    onClick={() => setShareOpen(true)}
+                    onClick={() => setShareReelId(reel.id)}
                     className="min-w-[44px] min-h-[44px] flex flex-col items-center justify-center gap-1 text-on-video"
                   >
                     <ShareIcon className="w-7 h-7" />
@@ -258,15 +260,36 @@ export default function ReelsPage() {
       <BottomNav userAvatarUrl={user.avatarUrl} />
 
       <CommentsSheet
-        post={fallbackPostForSheet}
-        open={commentsOpen}
-        onOpenChange={setCommentsOpen}
+        target={
+          activeCommentReel
+            ? {
+                id: activeCommentReel.id,
+                kind: "reel",
+                username: activeCommentReel.username,
+                comments: activeCommentReel.comments,
+              }
+            : null
+        }
+        open={Boolean(activeCommentReel)}
+        onOpenChange={(open) => {
+          if (!open) setCommentReelId(null);
+        }}
       />
 
       <ShareSheet
-        post={fallbackPostForSheet}
-        open={shareOpen}
-        onOpenChange={setShareOpen}
+        target={
+          activeShareReel
+            ? {
+                id: activeShareReel.id,
+                username: activeShareReel.username,
+                caption: activeShareReel.caption,
+              }
+            : null
+        }
+        open={Boolean(activeShareReel)}
+        onOpenChange={(open) => {
+          if (!open) setShareReelId(null);
+        }}
       />
     </MobileShell>
   );

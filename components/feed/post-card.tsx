@@ -106,6 +106,11 @@ export function PostCard({
                 fill
                 sizes="430px"
                 className="object-cover"
+                style={
+                  post.filterStyle && post.filterStyle !== "none"
+                    ? { filter: post.filterStyle }
+                    : undefined
+                }
               />
             </div>
           ))}

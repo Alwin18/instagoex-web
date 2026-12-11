@@ -1,6 +1,12 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   INITIAL_CONVERSATIONS,
   INITIAL_FOLLOW_REQUESTS,
@@ -11,6 +17,7 @@ import {
   INITIAL_STORIES,
   INITIAL_USER,
   MEDIA,
+  type CommentItem,
   type ConversationItem,
   type FollowRequestItem,
   type NoteItem,
@@ -19,10 +26,14 @@ import {
   type ReelItem,
   type StoryItem,
 } from "@/lib/mock-serambi";
+import { buildFilterCss } from "@/lib/serambi-helpers";
 
 type UserProfile = typeof INITIAL_USER;
 
+export type CreateContentMode = "Postingan" | "Cerita" | "Reels";
+
 export type CreateDraft = {
+  mode: CreateContentMode;
   media: { url: string; alt: string }[];
   aspect: "1:1" | "4:5";
   filterId: string;
@@ -35,6 +46,8 @@ type PublishPostInput = {
   audience: "all" | "close_friends";
 };
 
+type CommentTargetKind = "post" | "reel";
+
 type SerambiContextValue = {
   user: UserProfile;
   updateUser: (patch: Partial<UserProfile>) => void;
@@ -43,8 +56,17 @@ type SerambiContextValue = {
   posts: PostItem[];
   toggleLikePost: (postId: string) => void;
   toggleSavePost: (postId: string) => void;
-  addComment: (postId: string, content: string, replyToId?: string) => void;
-  toggleLikeComment: (postId: string, commentId: string) => void;
+  addComment: (
+    kind: CommentTargetKind,
+    targetId: string,
+    content: string,
+    replyToId?: string
+  ) => void;
+  toggleLikeComment: (
+    kind: CommentTargetKind,
+    targetId: string,
+    commentId: string
+  ) => void;
   notifications: NotificationItem[];
   followRequests: FollowRequestItem[];
   handleFollowRequest: (id: string) => void;
@@ -53,7 +75,7 @@ type SerambiContextValue = {
   clearUnreadNotifications: () => void;
   createDraft: CreateDraft;
   updateCreateDraft: (patch: Partial<CreateDraft>) => void;
-  publishPost: (input: PublishPostInput) => void;
+  publishPost: (input: PublishPostInput) => CreateContentMode;
   reels: ReelItem[];
   toggleLikeReel: (reelId: string) => void;
   toggleSaveReel: (reelId: string) => void;
@@ -67,6 +89,67 @@ type SerambiContextValue = {
 
 const SerambiContext = createContext<SerambiContextValue | null>(null);
 
+function appendCommentToList(
+  comments: CommentItem[],
+  user: UserProfile,
+  content: string,
+  replyToId?: string
+): CommentItem[] {
+  if (replyToId) {
+    return comments.map((c) =>
+      c.id === replyToId
+        ? {
+            ...c,
+            replies: [
+              ...c.replies,
+              {
+                id: `r-${Date.now()}`,
+                username: user.username,
+                avatarUrl: user.avatarUrl,
+                timeAgo: "Baru",
+                content,
+                likes: 0,
+              },
+            ],
+          }
+        : c
+    );
+  }
+
+  return [
+    ...comments,
+    {
+      id: `c-${Date.now()}`,
+      username: user.username,
+      avatarUrl: user.avatarUrl,
+      timeAgo: "Baru",
+      content,
+      likes: 0,
+      replies: [],
+    },
+  ];
+}
+
+function toggleCommentLikeInList(
+  comments: CommentItem[],
+  commentId: string
+): CommentItem[] {
+  return comments.map((c) => {
+    if (c.id === commentId) {
+      const liked = !c.isLiked;
+      return { ...c, isLiked: liked, likes: c.likes + (liked ? 1 : -1) };
+    }
+    return {
+      ...c,
+      replies: c.replies.map((r) => {
+        if (r.id !== commentId) return r;
+        const liked = !r.isLiked;
+        return { ...r, isLiked: liked, likes: r.likes + (liked ? 1 : -1) };
+      }),
+    };
+  });
+}
+
 export function SerambiProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile>(INITIAL_USER);
   const [stories, setStories] = useState<StoryItem[]>(INITIAL_STORIES);
@@ -75,6 +158,7 @@ export function SerambiProvider({ children }: { children: ReactNode }) {
   const [followRequests, setFollowRequests] = useState<FollowRequestItem[]>(INITIAL_FOLLOW_REQUESTS);
   const [unreadNotifications, setUnreadNotifications] = useState(3);
   const [createDraft, setCreateDraft] = useState<CreateDraft>({
+    mode: "Postingan",
     media: [
       { url: MEDIA.keramik, alt: "Keramik stoneware" },
       { url: MEDIA.kopiJogja1, alt: "Kopi pagi Jogja" },
@@ -91,11 +175,11 @@ export function SerambiProvider({ children }: { children: ReactNode }) {
     setUser((prev) => ({ ...prev, ...patch }));
   }
 
-  function markStorySeen(username: string) {
+  const markStorySeen = useCallback((username: string) => {
     setStories((prev) =>
-      prev.map((s) => (s.username === username ? { ...s, seen: true } : s))
+      prev.map((s) => (s.username === username && !s.seen ? { ...s, seen: true } : s))
     );
-  }
+  }, []);
 
   function toggleLikePost(postId: string) {
     setPosts((prev) =>
@@ -113,81 +197,65 @@ export function SerambiProvider({ children }: { children: ReactNode }) {
     );
   }
 
-  function addComment(postId: string, content: string, replyToId?: string) {
+  function addComment(
+    kind: CommentTargetKind,
+    targetId: string,
+    content: string,
+    replyToId?: string
+  ) {
     const trimmed = content.trim();
     if (!trimmed) return;
 
+    if (kind === "reel") {
+      setReels((prev) =>
+        prev.map((r) =>
+          r.id === targetId
+            ? {
+                ...r,
+                commentsCount: r.commentsCount + 1,
+                comments: appendCommentToList(r.comments, user, trimmed, replyToId),
+              }
+            : r
+        )
+      );
+      return;
+    }
+
     setPosts((prev) =>
-      prev.map((p) => {
-        if (p.id !== postId) return p;
-
-        if (replyToId) {
-          return {
-            ...p,
-            commentCount: p.commentCount + 1,
-            comments: p.comments.map((c) =>
-              c.id === replyToId
-                ? {
-                    ...c,
-                    replies: [
-                      ...c.replies,
-                      {
-                        id: `r-${Date.now()}`,
-                        username: user.username,
-                        avatarUrl: user.avatarUrl,
-                        timeAgo: "Baru",
-                        content: trimmed,
-                        likes: 0,
-                      },
-                    ],
-                  }
-                : c
-            ),
-          };
-        }
-
-        return {
-          ...p,
-          commentCount: p.commentCount + 1,
-          comments: [
-            ...p.comments,
-            {
-              id: `c-${Date.now()}`,
-              username: user.username,
-              avatarUrl: user.avatarUrl,
-              timeAgo: "Baru",
-              content: trimmed,
-              likes: 0,
-              replies: [],
-            },
-          ],
-        };
-      })
+      prev.map((p) =>
+        p.id === targetId
+          ? {
+              ...p,
+              commentCount: p.commentCount + 1,
+              comments: appendCommentToList(p.comments, user, trimmed, replyToId),
+            }
+          : p
+      )
     );
   }
 
-  function toggleLikeComment(postId: string, commentId: string) {
+  function toggleLikeComment(
+    kind: CommentTargetKind,
+    targetId: string,
+    commentId: string
+  ) {
+    if (kind === "reel") {
+      setReels((prev) =>
+        prev.map((r) =>
+          r.id === targetId
+            ? { ...r, comments: toggleCommentLikeInList(r.comments, commentId) }
+            : r
+        )
+      );
+      return;
+    }
+
     setPosts((prev) =>
-      prev.map((p) => {
-        if (p.id !== postId) return p;
-        return {
-          ...p,
-          comments: p.comments.map((c) => {
-            if (c.id === commentId) {
-              const liked = !c.isLiked;
-              return { ...c, isLiked: liked, likes: c.likes + (liked ? 1 : -1) };
-            }
-            return {
-              ...c,
-              replies: c.replies.map((r) => {
-                if (r.id !== commentId) return r;
-                const liked = !r.isLiked;
-                return { ...r, isLiked: liked, likes: r.likes + (liked ? 1 : -1) };
-              }),
-            };
-          }),
-        };
-      })
+      prev.map((p) =>
+        p.id === targetId
+          ? { ...p, comments: toggleCommentLikeInList(p.comments, commentId) }
+          : p
+      )
     );
   }
 
@@ -207,25 +275,76 @@ export function SerambiProvider({ children }: { children: ReactNode }) {
     );
   }
 
-  function clearUnreadNotifications() {
+  const clearUnreadNotifications = useCallback(() => {
     setUnreadNotifications(0);
-  }
+  }, []);
 
   function updateCreateDraft(patch: Partial<CreateDraft>) {
     setCreateDraft((prev) => ({ ...prev, ...patch }));
   }
 
-  function publishPost(input: PublishPostInput) {
+  function publishPost(input: PublishPostInput): CreateContentMode {
+    const mediaList =
+      createDraft.media.length > 0
+        ? createDraft.media
+        : [{ url: MEDIA.keramik, alt: "Unggahan baru Serambi" }];
+    const filterStyle = buildFilterCss(
+      createDraft.filterId,
+      createDraft.filterIntensity
+    );
+
+    if (createDraft.mode === "Cerita") {
+      const primary = mediaList[0];
+      setStories((prev) =>
+        prev.map((s) =>
+          s.isOwn
+            ? {
+                ...s,
+                seen: false,
+                timeAgo: "Baru",
+                segments: [
+                  ...s.segments,
+                  { id: `seg-${Date.now()}`, imageUrl: primary.url, alt: primary.alt },
+                ],
+              }
+            : s
+        )
+      );
+      return "Cerita";
+    }
+
+    if (createDraft.mode === "Reels") {
+      const primary = mediaList[0];
+      const newReel: ReelItem = {
+        id: `reel-${Date.now()}`,
+        username: user.username,
+        avatarUrl: user.avatarUrl,
+        imageUrl: primary.url,
+        alt: primary.alt,
+        caption: input.caption.trim() || "Reel baru di Serambi.",
+        audioTitle: "Suara asli · Studio Serambi",
+        likesCount: 0,
+        isLiked: false,
+        isSaved: false,
+        isFollowing: false,
+        commentsCount: 0,
+        repostsCount: 0,
+        sharesDisplay: "0",
+        friendsMode: true,
+        comments: [],
+      };
+      setReels((prev) => [newReel, ...prev]);
+      return "Reels";
+    }
+
     const newPost: PostItem = {
       id: `post-${Date.now()}`,
       username: user.username,
       avatarUrl: user.avatarUrl,
       ring: input.audience === "close_friends" ? "clay" : "primary",
       location: input.location || "Yogyakarta, Indonesia",
-      media:
-        createDraft.media.length > 0
-          ? createDraft.media
-          : [{ url: MEDIA.keramik, alt: "Unggahan baru Serambi" }],
+      media: mediaList,
+      filterStyle,
       likes: 0,
       isLiked: false,
       isSaved: false,
@@ -236,6 +355,7 @@ export function SerambiProvider({ children }: { children: ReactNode }) {
     };
     setPosts((prev) => [newPost, ...prev]);
     setUser((prev) => ({ ...prev, postsCount: prev.postsCount + 1 }));
+    return "Postingan";
   }
 
   function toggleLikeReel(reelId: string) {
@@ -297,11 +417,11 @@ export function SerambiProvider({ children }: { children: ReactNode }) {
     );
   }
 
-  function markConversationRead(threadId: string) {
+  const markConversationRead = useCallback((threadId: string) => {
     setConversations((prev) =>
-      prev.map((c) => (c.id === threadId ? { ...c, unread: false } : c))
+      prev.map((c) => (c.id === threadId && c.unread ? { ...c, unread: false } : c))
     );
-  }
+  }, []);
 
   return (
     <SerambiContext.Provider

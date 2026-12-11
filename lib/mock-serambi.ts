@@ -55,6 +55,7 @@ export type PostItem = {
   ring: "primary" | "clay" | "border";
   location: string;
   media: { url: string; alt: string }[];
+  filterStyle?: string;
   likes: number;
   isLiked: boolean;
   isSaved: boolean;
@@ -490,7 +491,6 @@ export type ReelItem = {
   alt: string;
   caption: string;
   audioTitle: string;
-  likesDisplay: string;
   likesCount: number;
   isLiked: boolean;
   isSaved: boolean;
@@ -499,6 +499,7 @@ export type ReelItem = {
   repostsCount: number;
   sharesDisplay: string;
   friendsMode?: boolean;
+  comments: CommentItem[];
 };
 
 export type NoteItem = {
@@ -554,7 +555,6 @@ export const INITIAL_REELS: ReelItem[] = [
     caption:
       "Proses membatik motif daun pakis di atas linen mentah, pelan-pelan dari pagi sampai sore hingga malamnya meresap sempurna.",
     audioTitle: "Suara asli · Gamelan Lo-Fi — Studio Serambi",
-    likesDisplay: "18,4 rb",
     likesCount: 18400,
     isLiked: false,
     isSaved: false,
@@ -563,6 +563,28 @@ export const INITIAL_REELS: ReelItem[] = [
     repostsCount: 289,
     sharesDisplay: "1,2 rb",
     friendsMode: true,
+    comments: [
+      {
+        id: "rc-1",
+        username: "tarilestari",
+        avatarUrl: AVATARS.tari,
+        isCreator: true,
+        isPinned: true,
+        timeAgo: "3j",
+        content: "Kainnya pakai linen mentah lokal, malam batiknya campur lilin lebah.",
+        likes: 64,
+        replies: [],
+      },
+      {
+        id: "rc-2",
+        username: "citra.dapur",
+        avatarUrl: AVATARS.citra,
+        timeAgo: "1j",
+        content: "Motif daun pakisnya halus banget garis cantingnya!",
+        likes: 19,
+        replies: [],
+      },
+    ],
   },
   {
     id: "reel-2",
@@ -573,7 +595,6 @@ export const INITIAL_REELS: ReelItem[] = [
     caption:
       "Golden hour di Jakarta Selatan dari jendela kereta sebelum pulang ke studio foto.",
     audioTitle: "Senja Kota · Raka Acoustic Session",
-    likesDisplay: "9,2 rb",
     likesCount: 9200,
     isLiked: true,
     isSaved: false,
@@ -582,6 +603,17 @@ export const INITIAL_REELS: ReelItem[] = [
     repostsCount: 94,
     sharesDisplay: "640",
     friendsMode: true,
+    comments: [
+      {
+        id: "rc-3",
+        username: "dimas.jalan",
+        avatarUrl: AVATARS.dimas,
+        timeAgo: "2j",
+        content: "Cahaya sore di Blok M selalu juara, Rak!",
+        likes: 23,
+        replies: [],
+      },
+    ],
   },
 ];
 

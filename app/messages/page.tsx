@@ -13,11 +13,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import {
   CameraIcon,
   ChevronDownIcon,
   ComposeIcon,
-  SearchIcon,
 } from "@/components/icons/serambi-icons";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { MobileShell } from "@/components/layout/mobile-shell";
@@ -81,20 +81,12 @@ export default function MessagesPage() {
       <main className="flex-1 bg-card pb-4">
         {/* Search Field */}
         <div className="px-4 pt-3 pb-2">
-          <div
-            role="search"
-            className="flex items-center bg-muted border border-border rounded-md min-h-[44px] px-3 gap-2"
-          >
-            <SearchIcon className="w-4 h-4 text-muted-foreground shrink-0" />
-            <Input
-              type="search"
-              aria-label="Cari pesan atau teman"
-              placeholder="Cari pesan atau teman..."
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="h-10 border-0 bg-transparent p-0 text-[14px] text-foreground placeholder:text-muted-foreground focus-visible:ring-0 shadow-none"
-            />
-          </div>
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            placeholder="Cari pesan atau teman..."
+            ariaLabel="Cari pesan atau teman"
+          />
         </div>
 
         {/* Horizontal Notes Row */}

@@ -4,11 +4,10 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "cn";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import {
   CarouselStackIcon,
   PlaySolidIcon,
-  SearchIcon,
 } from "@/components/icons/serambi-icons";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { MobileShell } from "@/components/layout/mobile-shell";
@@ -89,20 +88,12 @@ export default function ExplorePage() {
       {/* Search Header + Category Chips */}
       <header className="sticky top-0 z-30 bg-card border-b border-border pt-3 pb-2 space-y-2">
         <div className="px-4">
-          <div
-            role="search"
-            className="flex items-center bg-muted border border-border rounded-md min-h-[44px] px-3 gap-2"
-          >
-            <SearchIcon className="w-4 h-4 text-muted-foreground shrink-0" />
-            <Input
-              type="search"
-              aria-label="Cari foto, reels, atau kreator"
-              placeholder="Cari foto, reels, atau kreator..."
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="h-10 border-0 bg-transparent p-0 text-[14px] text-foreground placeholder:text-muted-foreground focus-visible:ring-0 shadow-none"
-            />
-          </div>
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            placeholder="Cari foto, reels, atau kreator..."
+            ariaLabel="Cari foto, reels, atau kreator"
+          />
         </div>
 
         <div className="flex items-center gap-2 overflow-x-auto px-4 no-scrollbar">

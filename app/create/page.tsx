@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,10 +14,13 @@ import {
   ExpandRatioIcon,
 } from "@/components/icons/serambi-icons";
 import { MobileShell } from "@/components/layout/mobile-shell";
-import { useSerambi } from "@/components/providers/serambi-state";
+import {
+  useSerambi,
+  type CreateContentMode,
+} from "@/components/providers/serambi-state";
 import { GALLERY_MEDIA_ITEMS } from "@/lib/mock-serambi";
 
-type CreateMode = "Postingan" | "Cerita" | "Reels" | "Live";
+type CreateTabMode = CreateContentMode | "Live";
 
 /** Screen 09 — Buat Postingan (Galeri 3 kolom, multi-select bernomor, toggle rasio & mode). */
 export default function CreatePage() {
@@ -30,7 +33,20 @@ export default function CreatePage() {
   const [selectedUrls, setSelectedUrls] = useState<string[]>(() =>
     createDraft.media.map((m) => m.url)
   );
-  const [mode, setMode] = useState<CreateMode>("Postingan");
+  const [mode, setMode] = useState<CreateContentMode>(createDraft.mode);
+  const createdBlobsRef = useRef<string[]>([]);
+  const keptUrlsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    const createdBlobs = createdBlobsRef;
+    return () => {
+      for (const url of createdBlobs.current) {
+        if (!keptUrlsRef.current.includes(url)) {
+          URL.revokeObjectURL(url);
+        }
+      }
+    };
+  }, []);
 
   const primaryPreview =
     gallery.find((g) => g.url === selectedUrls[0]) ?? gallery[0];
@@ -53,11 +69,15 @@ export default function CreatePage() {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    const uploaded = Array.from(files).map((file, idx) => ({
-      id: `local-${Date.now()}-${idx}`,
-      url: URL.createObjectURL(file),
-      alt: file.name,
-    }));
+    const uploaded = Array.from(files).map((file, idx) => {
+      const url = URL.createObjectURL(file);
+      createdBlobsRef.current.push(url);
+      return {
+        id: `local-${Date.now()}-${idx}`,
+        url,
+        alt: file.name,
+      };
+    });
 
     setGallery((prev) => [...uploaded, ...prev]);
     setSelectedUrls(uploaded.map((u) => u.url));
@@ -69,11 +89,25 @@ export default function CreatePage() {
       .filter((item): item is (typeof gallery)[number] => Boolean(item))
       .map(({ url, alt }) => ({ url, alt }));
 
+    const finalMedia =
+      chosenMedia.length > 0
+        ? chosenMedia
+        : [{ url: primaryPreview.url, alt: primaryPreview.alt }];
+    keptUrlsRef.current = finalMedia.map((m) => m.url);
+
     updateCreateDraft({
-      media: chosenMedia.length > 0 ? chosenMedia : [{ url: primaryPreview.url, alt: primaryPreview.alt }],
+      mode,
+      media: finalMedia,
     });
     router.push("/create/editor");
   }
+
+  const headerTitle =
+    mode === "Cerita"
+      ? "Cerita baru"
+      : mode === "Reels"
+        ? "Reels baru"
+        : "Postingan baru";
 
   return (
     <MobileShell>
@@ -88,7 +122,7 @@ export default function CreatePage() {
         </Link>
 
         <h1 className="font-headline text-[20px] leading-[26px] tracking-[-0.1px] text-foreground">
-          Postingan baru
+          {headerTitle}
         </h1>
 
         <Button
@@ -220,7 +254,7 @@ export default function CreatePage() {
         role="tablist"
         aria-label="Mode pembuatan"
       >
-        {(["Postingan", "Cerita", "Reels", "Live"] as CreateMode[]).map((tab) => {
+        {(["Postingan", "Cerita", "Reels", "Live"] as CreateTabMode[]).map((tab) => {
           if (tab === "Live") {
             return (
               <Link

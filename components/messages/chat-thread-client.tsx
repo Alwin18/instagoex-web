@@ -48,8 +48,7 @@ export function ChatThreadClient() {
     if (thread.unread) {
       markConversationRead(thread.id);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [thread.id]);
+  }, [markConversationRead, thread.id, thread.unread]);
 
   function handleSend(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

@@ -17,33 +17,40 @@ import {
   PinIcon,
 } from "@/components/icons/serambi-icons";
 import { useSerambi } from "@/components/providers/serambi-state";
-import type { PostItem } from "@/lib/mock-serambi";
+import type { CommentItem } from "@/lib/mock-serambi";
+
+export type CommentsTarget = {
+  id: string;
+  kind: "post" | "reel";
+  username: string;
+  comments: CommentItem[];
+};
 
 type CommentsSheetProps = {
-  post: PostItem | null;
+  target: CommentsTarget | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
 
 const QUICK_EMOJIS = ["❤️", "🙌", "🔥", "👏", "😍", "☕"];
 
-/** Bottom sheet komentar berulir (Screen 13 — Komentar). */
-export function CommentsSheet({ post, open, onOpenChange }: CommentsSheetProps) {
+/** Bottom sheet komentar berulir untuk Feed maupun Reels (Screen 13 — Komentar). */
+export function CommentsSheet({ target, open, onOpenChange }: CommentsSheetProps) {
   const { user, addComment, toggleLikeComment } = useSerambi();
   const [sortBy, setSortBy] = useState<"Terpopuler" | "Terbaru">("Terpopuler");
   const [draft, setDraft] = useState("");
   const [replyingTo, setReplyingTo] = useState<{ id: string; username: string } | null>(null);
   const [expandedReplies, setExpandedReplies] = useState<Record<string, boolean>>({});
 
-  if (!post) return null;
+  if (!target) return null;
 
   const sortedComments =
-    sortBy === "Terbaru" ? [...post.comments].reverse() : post.comments;
+    sortBy === "Terbaru" ? [...target.comments].reverse() : target.comments;
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!post || !draft.trim()) return;
-    addComment(post.id, draft, replyingTo?.id);
+    if (!target || !draft.trim()) return;
+    addComment(target.kind, target.id, draft, replyingTo?.id);
     setDraft("");
     if (replyingTo) {
       setExpandedReplies((prev) => ({ ...prev, [replyingTo.id]: true }));
@@ -65,7 +72,7 @@ export function CommentsSheet({ post, open, onOpenChange }: CommentsSheetProps) 
               Komentar
             </SheetTitle>
             <SheetDescription className="sr-only">
-              Daftar komentar untuk postingan {post.username}
+              Daftar komentar untuk unggahan {target.username}
             </SheetDescription>
             <button
               type="button"
@@ -152,7 +159,7 @@ export function CommentsSheet({ post, open, onOpenChange }: CommentsSheetProps) 
 
                   <button
                     type="button"
-                    onClick={() => toggleLikeComment(post.id, comment.id)}
+                    onClick={() => toggleLikeComment(target.kind, target.id, comment.id)}
                     aria-label={`Suka komentar ${comment.username}`}
                     className={cn(
                       "min-w-11 min-h-11 -mr-2 flex flex-col items-center justify-center shrink-0 transition-colors duration-tap",
@@ -198,7 +205,7 @@ export function CommentsSheet({ post, open, onOpenChange }: CommentsSheetProps) 
 
                         <button
                           type="button"
-                          onClick={() => toggleLikeComment(post.id, reply.id)}
+                          onClick={() => toggleLikeComment(target.kind, target.id, reply.id)}
                           aria-label={`Suka balasan ${reply.username}`}
                           className={cn(
                             "min-w-11 min-h-11 -mr-2 flex flex-col items-center justify-center shrink-0 transition-colors duration-tap",

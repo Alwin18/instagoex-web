@@ -129,7 +129,16 @@ export default function HomePage() {
       <BottomNav userAvatarUrl={user.avatarUrl} />
 
       <CommentsSheet
-        post={commentPost}
+        target={
+          commentPost
+            ? {
+                id: commentPost.id,
+                kind: "post",
+                username: commentPost.username,
+                comments: commentPost.comments,
+              }
+            : null
+        }
         open={Boolean(commentPost)}
         onOpenChange={(open) => {
           if (!open) setCommentPostId(null);
@@ -137,7 +146,15 @@ export default function HomePage() {
       />
 
       <ShareSheet
-        post={sharePost}
+        target={
+          sharePost
+            ? {
+                id: sharePost.id,
+                username: sharePost.username,
+                caption: sharePost.caption,
+              }
+            : null
+        }
         open={Boolean(sharePost)}
         onOpenChange={(open) => {
           if (!open) setSharePostId(null);

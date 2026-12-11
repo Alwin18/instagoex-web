@@ -14,6 +14,8 @@ import {
 } from "@/components/icons/serambi-icons";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { useSerambi } from "@/components/providers/serambi-state";
+import type { StoryItem } from "@/lib/mock-serambi";
+import { computePollResults } from "@/lib/serambi-helpers";
 
 const QUICK_REACTIONS = [
   { emoji: "❤️", label: "Reaksi hati" },
@@ -23,22 +25,24 @@ const QUICK_REACTIONS = [
   { emoji: "😍", label: "Reaksi kagum" },
 ];
 
-/** Screen 06 — Story Viewer full-screen dengan progress segmen, stiker interaktif, & balas cepat. */
-export function StoryViewerClient() {
-  const params = useParams<{ username: string }>();
-  const router = useRouter();
-  const { stories, markStorySeen } = useSerambi();
+type StoryViewerBodyProps = {
+  story: StoryItem;
+  hasPrevStory: boolean;
+  hasNextStory: boolean;
+  onPrevStory: () => void;
+  onNextStory: () => void;
+};
 
-  const rawUsername = decodeURIComponent(params.username ?? "");
-  const storyIdx = Math.max(
-    0,
-    stories.findIndex((s) => s.username === rawUsername)
-  );
-  const story = stories[storyIdx] ?? stories[0];
+function StoryViewerBody({
+  story,
+  hasPrevStory,
+  hasNextStory,
+  onPrevStory,
+  onNextStory,
+}: StoryViewerBodyProps) {
+  const { markStorySeen } = useSerambi();
 
-  const [segmentIdx, setSegmentIdx] = useState(() =>
-    story.segments.length > 1 ? 1 : 0
-  );
+  const [segmentIdx, setSegmentIdx] = useState(0);
   const [paused, setPaused] = useState(false);
   const [liked, setLiked] = useState(false);
   const [replyText, setReplyText] = useState("");
@@ -49,20 +53,18 @@ export function StoryViewerClient() {
 
   useEffect(() => {
     markStorySeen(story.username);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [story.username]);
+  }, [markStorySeen, story.username]);
 
   function goNext() {
     if (segmentIdx < story.segments.length - 1) {
       setSegmentIdx((prev) => prev + 1);
       return;
     }
-    if (storyIdx < stories.length - 1) {
-      const nextStory = stories[storyIdx + 1];
-      router.push(`/stories/${nextStory.username}`);
+    if (hasNextStory) {
+      onNextStory();
       return;
     }
-    router.push("/");
+    onNextStory();
   }
 
   function goPrev() {
@@ -70,9 +72,8 @@ export function StoryViewerClient() {
       setSegmentIdx((prev) => prev - 1);
       return;
     }
-    if (storyIdx > 0) {
-      const prevStory = stories[storyIdx - 1];
-      router.push(`/stories/${prevStory.username}`);
+    if (hasPrevStory) {
+      onPrevStory();
     }
   }
 
@@ -86,6 +87,10 @@ export function StoryViewerClient() {
   function handleVote(segmentId: string, optionId: string) {
     setPollVotes((prev) => ({ ...prev, [segmentId]: optionId }));
   }
+
+  const pollResults = segment.poll
+    ? computePollResults(segment.poll.options, pollVotes[segment.id])
+    : null;
 
   return (
     <MobileShell viewport="fixed" className="bg-video-scrim relative justify-between">
@@ -224,19 +229,20 @@ export function StoryViewerClient() {
           </div>
         )}
 
-        {segment.poll && (
+        {segment.poll && pollResults && (
           <div className="pointer-events-auto bg-card/95 border border-border rounded-md p-4 w-full max-w-[300px] space-y-3">
             <div className="font-title text-[16px] leading-[22px] text-foreground text-center">
               {segment.poll.question}
             </div>
             <div className="space-y-2">
-              {segment.poll.options.map((opt) => {
-                const chosen = pollVotes[segment.id] ?? segment.poll!.options[0].id;
+              {pollResults.map((opt) => {
+                const chosen = pollVotes[segment.id];
                 const isSelected = chosen === opt.id;
                 return (
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => handleVote(segment.id, opt.id)}
                     className={cn(
                       "w-full min-h-[44px] relative overflow-hidden rounded-md border px-3 flex items-center justify-between text-left transition-colors duration-120",
@@ -245,10 +251,10 @@ export function StoryViewerClient() {
                   >
                     <span
                       className={cn(
-                        "absolute inset-y-0 left-0 pointer-events-none",
+                        "absolute inset-y-0 left-0 pointer-events-none transition-all duration-120",
                         isSelected ? "bg-primary/20" : "bg-muted"
                       )}
-                      style={{ width: `${opt.votes}%` }}
+                      style={{ width: `${opt.percentage}%` }}
                     />
                     <span className="relative text-[12px] font-medium text-foreground">
                       {opt.label}
@@ -259,7 +265,7 @@ export function StoryViewerClient() {
                         isSelected ? "text-foreground" : "text-muted-foreground"
                       )}
                     >
-                      {opt.votes}%
+                      {opt.percentage}%
                     </span>
                   </button>
                 );
@@ -327,5 +333,36 @@ export function StoryViewerClient() {
         </div>
       </footer>
     </MobileShell>
+  );
+}
+
+/** Screen 06 — Story Viewer full-screen dengan progress segmen, stiker interaktif, & balas cepat. */
+export function StoryViewerClient() {
+  const params = useParams<{ username: string }>();
+  const router = useRouter();
+  const { stories } = useSerambi();
+
+  const rawUsername = decodeURIComponent(params.username ?? "");
+  const storyIdx = Math.max(
+    0,
+    stories.findIndex((s) => s.username === rawUsername)
+  );
+  const story = stories[storyIdx] ?? stories[0];
+
+  return (
+    <StoryViewerBody
+      key={story.username}
+      story={story}
+      hasPrevStory={storyIdx > 0}
+      hasNextStory={storyIdx < stories.length - 1}
+      onPrevStory={() => router.push(`/stories/${stories[storyIdx - 1].username}`)}
+      onNextStory={() => {
+        if (storyIdx < stories.length - 1) {
+          router.push(`/stories/${stories[storyIdx + 1].username}`);
+        } else {
+          router.push("/");
+        }
+      }}
+    />
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "cn";
@@ -27,8 +27,15 @@ import { PROFILE_GALLERY, PROFILE_HIGHLIGHTS } from "@/lib/mock-serambi";
 
 /** Screen 05 — Profil (Avatar, statistik, bio, sorotan cerita, 4 tab & grid 3:4). */
 export default function ProfilePage() {
-  const { user } = useSerambi();
+  const { user, posts, reels } = useSerambi();
   const [copiedNotice, setCopiedNotice] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   async function handleShareProfile() {
     try {
@@ -36,11 +43,39 @@ export default function ProfilePage() {
     } catch {
       // fallback silent
     }
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     setCopiedNotice(true);
-    setTimeout(() => setCopiedNotice(false), 2000);
+    copyTimerRef.current = setTimeout(() => setCopiedNotice(false), 2000);
   }
 
-  const reelItems = PROFILE_GALLERY.filter((item) => item.kind === "reel");
+  const userPostTiles = posts
+    .filter((p) => p.username === user.username)
+    .map((p) => ({
+      id: p.id,
+      imageUrl: p.media[0]?.url ?? "",
+      alt: p.media[0]?.alt ?? p.caption,
+      kind: (p.media.length > 1 ? "carousel" : "photo") as "photo" | "carousel" | "reel",
+      filterStyle: p.filterStyle,
+    }));
+
+  const gridItems = [
+    ...userPostTiles,
+    ...PROFILE_GALLERY.map((item) => ({ ...item, filterStyle: undefined })),
+  ];
+
+  const userReelTiles = reels
+    .filter((r) => r.username === user.username)
+    .map((r) => ({
+      id: r.id,
+      imageUrl: r.imageUrl,
+      alt: r.alt,
+      kind: "reel" as const,
+    }));
+
+  const reelItems = [
+    ...userReelTiles,
+    ...PROFILE_GALLERY.filter((item) => item.kind === "reel"),
+  ];
 
   return (
     <MobileShell>
@@ -239,7 +274,7 @@ export default function ProfilePage() {
 
           <TabsContent value="grid" className="mt-0">
             <section aria-label="Galeri postingan" className="grid grid-cols-3 gap-1 p-1">
-              {PROFILE_GALLERY.map((item) => (
+              {gridItems.map((item) => (
                 <Link
                   key={item.id}
                   href={item.kind === "reel" ? "/reels" : "/"}
@@ -251,6 +286,11 @@ export default function ProfilePage() {
                     fill
                     sizes="140px"
                     className="object-cover"
+                    style={
+                      item.filterStyle && item.filterStyle !== "none"
+                        ? { filter: item.filterStyle }
+                        : undefined
+                    }
                   />
                   {item.kind === "carousel" && (
                     <span

@@ -31,8 +31,7 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     clearUnreadNotifications();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [clearUnreadNotifications]);
 
   return (
     <MobileShell>
@@ -70,14 +69,16 @@ export default function NotificationsPage() {
                   Permintaan mengikuti
                 </div>
                 <div className="text-[13px] text-muted-foreground">
-                  {followRequests.length > 0
-                    ? `${followRequests[0].username} dan 11 lainnya`
-                    : "Semua permintaan telah ditinjau"}
+                  {followRequests.length > 1
+                    ? `${followRequests[0].username} dan ${followRequests.length - 1} lainnya`
+                    : followRequests.length === 1
+                      ? `${followRequests[0].username} ingin mengikuti Anda`
+                      : "Semua permintaan telah ditinjau"}
                 </div>
               </div>
             </div>
             <span className="font-mono text-[11px] px-2 py-1 rounded-full bg-muted text-foreground border border-border tabular-nums">
-              {followRequests.length > 0 ? 12 : 0}
+              {followRequests.length}
             </span>
           </div>
 

@@ -12,6 +12,7 @@ import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons/serambi-ic
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { useSerambi } from "@/components/providers/serambi-state";
 import { MEDIA } from "@/lib/mock-serambi";
+import { buildFilterCss } from "@/lib/serambi-helpers";
 
 const HASHTAG_SUGGESTIONS = [
   "#keramikjogja",
@@ -40,14 +41,25 @@ export default function PublishPostPage() {
     alt: "Thumbnail postingan",
   };
 
+  const previewFilter = buildFilterCss(
+    createDraft.filterId,
+    createDraft.filterIntensity
+  );
+  const titleByMode =
+    createDraft.mode === "Cerita"
+      ? "Cerita baru"
+      : createDraft.mode === "Reels"
+        ? "Reels baru"
+        : "Postingan baru";
+
   function appendHashtag(tag: string) {
     if (caption.includes(tag)) return;
     setCaption((prev) => `${prev.trim()} ${tag}`.trim());
   }
 
   function handlePublish() {
-    publishPost({ caption, location, audience });
-    router.push("/");
+    const publishedMode = publishPost({ caption, location, audience });
+    router.push(publishedMode === "Reels" ? "/reels" : "/");
   }
 
   return (
@@ -62,7 +74,7 @@ export default function PublishPostPage() {
           <ChevronLeftIcon />
         </Link>
         <h1 className="font-headline text-[20px] leading-[26px] tracking-[-0.1px] text-foreground">
-          Postingan baru
+          {titleByMode}
         </h1>
         <span className="w-[44px]" aria-hidden="true" />
       </header>
@@ -79,6 +91,7 @@ export default function PublishPostPage() {
                   fill
                   sizes="80px"
                   className="object-cover"
+                  style={previewFilter !== "none" ? { filter: previewFilter } : undefined}
                 />
               </div>
               <Textarea

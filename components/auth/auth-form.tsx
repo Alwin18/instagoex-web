@@ -12,12 +12,9 @@ import {
   EyeOffIcon,
   SerambiLogoIcon,
 } from "@/components/icons/serambi-icons";
+import { validateAuthFields, type AuthErrors } from "@/lib/serambi-helpers";
 
 type AuthMode = "login" | "register";
-
-type AuthErrors = Partial<
-  Record<"fullName" | "username" | "email" | "identifier" | "password", string>
->;
 
 type AuthFormProps = {
   mode: AuthMode;
@@ -40,36 +37,16 @@ export function AuthForm({ mode }: AuthFormProps) {
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<AuthErrors>({});
 
-  function validate(): AuthErrors {
-    const next: AuthErrors = {};
-
-    if (isRegister) {
-      if (!fullName.trim()) {
-        next.fullName = "Nama lengkap wajib diisi.";
-      }
-      const cleanUsername = username.trim();
-      if (!cleanUsername) {
-        next.username = "Nama pengguna wajib diisi.";
-      } else if (!/^[a-z0-9._]{3,30}$/.test(cleanUsername)) {
-        next.username = "Gunakan 3–30 huruf kecil, angka, titik, atau garis bawah.";
-      }
-      if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-        next.email = "Masukkan alamat email yang valid.";
-      }
-    } else if (!identifier.trim()) {
-      next.identifier = "Masukkan nama pengguna atau email Anda.";
-    }
-
-    if (password.length < 8) {
-      next.password = "Kata sandi minimal 8 karakter.";
-    }
-
-    return next;
-  }
-
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const validationErrors = validate();
+    const validationErrors = validateAuthFields({
+      mode,
+      fullName,
+      username,
+      email,
+      identifier,
+      password,
+    });
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;

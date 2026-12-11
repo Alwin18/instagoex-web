@@ -16,6 +16,7 @@ import {
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { useSerambi } from "@/components/providers/serambi-state";
 import { EDITOR_FILTERS, MEDIA } from "@/lib/mock-serambi";
+import { buildFilterCss } from "@/lib/serambi-helpers";
 
 type EditorTool = "Filter" | "Edit" | "Musik" | "Teks" | "Stiker";
 
@@ -31,19 +32,10 @@ export default function EditorPage() {
   const selectedFilter =
     EDITOR_FILTERS.find((f) => f.id === createDraft.filterId) ?? EDITOR_FILTERS[1];
 
-  const intensityRatio = createDraft.filterIntensity / 100;
-  const computedFilter =
-    selectedFilter.id === "asli"
-      ? "none"
-      : selectedFilter.id === "kertas"
-        ? `grayscale(${intensityRatio}) contrast(${1 + intensityRatio * 0.08})`
-        : selectedFilter.id === "senja"
-          ? `sepia(${intensityRatio * 0.35}) brightness(${1 + intensityRatio * 0.04})`
-          : selectedFilter.id === "teduh"
-            ? `saturate(${1 - intensityRatio * 0.35})`
-            : selectedFilter.id === "bumi"
-              ? `contrast(${1 + intensityRatio * 0.14}) saturate(${1 - intensityRatio * 0.1})`
-              : `contrast(${1 + intensityRatio * 0.05}) sepia(${intensityRatio * 0.12})`;
+  const computedFilter = buildFilterCss(
+    selectedFilter.id,
+    createDraft.filterIntensity
+  );
 
   const tools: { id: EditorTool; icon: typeof FilterLensIcon }[] = [
     { id: "Filter", icon: FilterLensIcon },
