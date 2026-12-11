@@ -91,3 +91,16 @@ export function computePollResults(
     return { id: item.id, label: item.label, percentage: pct };
   });
 }
+
+/** Menghasilkan daftar indeks dot indikator karusel (maksimal 3 dot terlihat). */
+export function getCarouselDotIndices(
+  total: number,
+  activeIdx: number,
+  maxDots = 3
+): number[] {
+  if (total <= 0 || maxDots <= 0) return [];
+  const count = Math.min(total, maxDots);
+  const clampedActive = Math.max(0, Math.min(total - 1, activeIdx));
+  const start = Math.max(0, Math.min(clampedActive - 1, total - count));
+  return Array.from({ length: count }, (_, i) => start + i);
+}

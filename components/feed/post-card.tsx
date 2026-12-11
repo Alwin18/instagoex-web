@@ -16,6 +16,7 @@ import {
 } from "@/components/icons/serambi-icons";
 import { StoryAvatar } from "@/components/ui/story-avatar";
 import { formatCountId, type PostItem } from "@/lib/mock-serambi";
+import { getCarouselDotIndices } from "@/lib/serambi-helpers";
 
 type PostCardProps = {
   post: PostItem;
@@ -36,20 +37,31 @@ export function PostCard({
   const [slideIdx, setSlideIdx] = useState(0);
   const [captionExpanded, setCaptionExpanded] = useState(false);
   const carouselRef = useRef<HTMLDivElement>(null);
+  const targetSlideRef = useRef<number | null>(null);
 
   const hasCarousel = post.media.length > 1;
+  const visibleDotIndices = hasCarousel
+    ? getCarouselDotIndices(post.media.length, slideIdx, 3)
+    : [];
 
   function scrollToSlide(nextIdx: number) {
     const el = carouselRef.current;
     if (!el) return;
-    el.scrollTo({ left: nextIdx * el.clientWidth, behavior: "smooth" });
+    targetSlideRef.current = nextIdx;
     setSlideIdx(nextIdx);
+    el.scrollTo({ left: nextIdx * el.clientWidth, behavior: "smooth" });
   }
 
   function handleCarouselScroll() {
     const el = carouselRef.current;
     if (!el || el.clientWidth === 0) return;
     const nextIdx = Math.round(el.scrollLeft / el.clientWidth);
+    if (targetSlideRef.current !== null) {
+      if (nextIdx === targetSlideRef.current) {
+        targetSlideRef.current = null;
+      }
+      return;
+    }
     if (nextIdx !== slideIdx) setSlideIdx(nextIdx);
   }
 
@@ -145,15 +157,24 @@ export function PostCard({
               className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2 py-1 rounded-full bg-video-scrim/25 pointer-events-none"
               aria-label="Indikator halaman foto"
             >
-              {post.media.map((_, idx) => (
-                <span
-                  key={idx}
-                  className={cn(
-                    "w-1.5 h-1.5 rounded-full transition-colors duration-tap",
-                    idx === slideIdx ? "bg-on-video" : "bg-on-video/45"
-                  )}
-                />
-              ))}
+              {visibleDotIndices.map((idx, pos) => {
+                const isEdgeOverflow =
+                  (pos === 0 && idx > 0) ||
+                  (pos === visibleDotIndices.length - 1 &&
+                    idx < post.media.length - 1);
+                return (
+                  <span
+                    key={idx}
+                    className={cn(
+                      "rounded-full transition-[background-color,transform,width,height] duration-300 ease-out",
+                      isEdgeOverflow ? "w-1 h-1" : "w-1.5 h-1.5",
+                      idx === slideIdx
+                        ? "bg-on-video scale-110"
+                        : "bg-on-video/45 scale-100"
+                    )}
+                  />
+                );
+              })}
             </div>
           </>
         )}

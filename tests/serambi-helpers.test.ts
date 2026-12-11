@@ -4,6 +4,7 @@ import {
   buildFilterCss,
   computePollResults,
   formatCompactCountId,
+  getCarouselDotIndices,
   validateAuthFields,
 } from "../lib/serambi-helpers.ts";
 
@@ -113,5 +114,15 @@ describe("computePollResults", () => {
       empty.map((o) => o.percentage),
       [0, 0]
     );
+  });
+});
+
+describe("getCarouselDotIndices", () => {
+  it("menampilkan semua dot jika jumlah media <= 3 dan membatasi maksimal 3 dot jika > 3", () => {
+    assert.deepEqual(getCarouselDotIndices(2, 0), [0, 1]);
+    assert.deepEqual(getCarouselDotIndices(3, 1), [0, 1, 2]);
+    assert.deepEqual(getCarouselDotIndices(8, 0), [0, 1, 2]);
+    assert.deepEqual(getCarouselDotIndices(8, 3), [2, 3, 4]);
+    assert.deepEqual(getCarouselDotIndices(8, 7), [5, 6, 7]);
   });
 });
