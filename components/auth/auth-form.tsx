@@ -12,6 +12,9 @@ import {
   EyeOffIcon,
   SerambiLogoIcon,
 } from "@/components/icons/serambi-icons";
+import { useSerambi } from "@/components/providers/serambi-state";
+import { ApiError, apiFetch, setStoredTokens } from "@/lib/api-client";
+import type { AuthPayload } from "@/lib/api-types";
 import { validateAuthFields, type AuthErrors } from "@/lib/serambi-helpers";
 
 type AuthMode = "login" | "register";
@@ -26,6 +29,7 @@ const FIELD_CLASS =
 /** Form masuk & daftar akun Serambi sesuai token Design System Serambi. */
 export function AuthForm({ mode }: AuthFormProps) {
   const router = useRouter();
+  const { refreshSession } = useSerambi();
   const isRegister = mode === "register";
 
   const [fullName, setFullName] = useState("");
@@ -36,6 +40,63 @@ export function AuthForm({ mode }: AuthFormProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<AuthErrors>({});
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  async function submitAuth(payload: {
+    mode: AuthMode;
+    fullName: string;
+    username: string;
+    email: string;
+    identifier: string;
+    password: string;
+  }) {
+    setErrors({});
+    setServerError(null);
+    setSubmitting(true);
+    try {
+      const authRes =
+        payload.mode === "register"
+          ? await apiFetch<AuthPayload>("/auth/register", {
+              method: "POST",
+              skipAuth: true,
+              body: JSON.stringify({
+                full_name: payload.fullName.trim(),
+                username: payload.username.trim().toLowerCase(),
+                email: payload.email.trim().toLowerCase(),
+                password: payload.password,
+              }),
+            })
+          : await apiFetch<AuthPayload>("/auth/login", {
+              method: "POST",
+              skipAuth: true,
+              body: JSON.stringify({
+                identifier: payload.identifier.trim(),
+                password: payload.password,
+              }),
+            });
+
+      setStoredTokens(authRes.access_token, authRes.refresh_token);
+      await refreshSession();
+      router.push("/");
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setServerError(err.message);
+        if (err.errors) {
+          setErrors({
+            fullName: err.errors.full_name?.[0],
+            username: err.errors.username?.[0],
+            email: err.errors.email?.[0],
+            identifier: err.errors.identifier?.[0],
+            password: err.errors.password?.[0],
+          });
+        }
+      } else {
+        setServerError("Gagal terhubung ke server Serambi.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -52,10 +113,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       return;
     }
 
-    setErrors({});
-    setSubmitting(true);
-    // shortcut: mock auth redirect di Fase 0 sebelum integrasi API autentikasi
-    router.push("/");
+    void submitAuth({ mode, fullName, username, email, identifier, password });
   }
 
   return (
@@ -213,6 +271,12 @@ export function AuthForm({ mode }: AuthFormProps) {
             )}
           </div>
 
+          {serverError && (
+            <p role="alert" className="text-[12px] font-medium text-destructive">
+              {serverError}
+            </p>
+          )}
+
           <Button
             type="submit"
             disabled={submitting}
@@ -220,6 +284,29 @@ export function AuthForm({ mode }: AuthFormProps) {
           >
             {submitting ? "Memproses..." : isRegister ? "Buat Akun" : "Masuk"}
           </Button>
+
+          {!isRegister && (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={submitting}
+              onClick={() => {
+                setIdentifier("nadiaputri.id");
+                setPassword("Serambi123!");
+                void submitAuth({
+                  mode: "login",
+                  fullName: "",
+                  username: "",
+                  email: "",
+                  identifier: "nadiaputri.id",
+                  password: "Serambi123!",
+                });
+              }}
+              className="w-full min-h-[44px] h-11 rounded-md border border-border text-[12px] font-medium"
+            >
+              Masuk Akun Demo (nadiaputri.id)
+            </Button>
+          )}
         </form>
       </div>
 

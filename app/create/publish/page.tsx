@@ -35,6 +35,8 @@ export default function PublishPostPage() {
   const [audience, setAudience] = useState<"all" | "close_friends">("all");
   const [hideLikes, setHideLikes] = useState(false);
   const [draftSaved, setDraftSaved] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const previewMedia = createDraft.media[0] ?? {
     url: MEDIA.keramik,
@@ -57,9 +59,27 @@ export default function PublishPostPage() {
     setCaption((prev) => `${prev.trim()} ${tag}`.trim());
   }
 
-  function handlePublish() {
-    const publishedMode = publishPost({ caption, location, audience });
-    router.push(publishedMode === "Reels" ? "/reels" : "/");
+  async function handlePublish(status: "published" | "draft" = "published") {
+    setErrorMsg(null);
+    setPublishing(true);
+    try {
+      const publishedMode = await publishPost({
+        caption,
+        location,
+        audience,
+        hideLikeCount: hideLikes,
+        status,
+      });
+      if (status === "draft") {
+        setDraftSaved(true);
+        return;
+      }
+      router.push(publishedMode === "Reels" ? "/reels" : "/");
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal membagikan unggahan.");
+    } finally {
+      setPublishing(false);
+    }
   }
 
   return (
@@ -223,17 +243,24 @@ export default function PublishPostPage() {
 
         {/* Bottom Publish Actions */}
         <footer className="px-4 py-4 pb-[max(16px,env(safe-area-inset-bottom))] bg-card space-y-2">
+          {errorMsg && (
+            <p role="alert" className="text-[12px] font-medium text-destructive text-center">
+              {errorMsg}
+            </p>
+          )}
           <Button
             type="button"
-            onClick={handlePublish}
+            disabled={publishing}
+            onClick={() => void handlePublish("published")}
             className="w-full min-h-[44px] h-11 px-4 bg-primary text-primary-foreground rounded-md text-[14px] font-semibold hover:bg-primary/90"
           >
-            Bagikan
+            {publishing ? "Mengunggah..." : "Bagikan"}
           </Button>
 
           <button
             type="button"
-            onClick={() => setDraftSaved(true)}
+            disabled={publishing}
+            onClick={() => void handlePublish("draft")}
             className="w-full min-h-[44px] rounded-md text-muted-foreground hover:text-foreground text-[12px] font-medium inline-flex items-center justify-center"
           >
             {draftSaved ? "Draf tersimpan" : "Simpan draf"}

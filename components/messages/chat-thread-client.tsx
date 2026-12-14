@@ -18,6 +18,7 @@ import {
 } from "@/components/icons/serambi-icons";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { useSerambi } from "@/components/providers/serambi-state";
+import { serambiWS } from "@/lib/ws-client";
 
 const WAVEFORM_BARS = [
   "h-2",
@@ -36,25 +37,58 @@ const WAVEFORM_BARS = [
 /** Screen 07 — Ruang Chat (1-on-1 DM Thread & Sticky Composer). */
 export function ChatThreadClient() {
   const params = useParams<{ threadId: string }>();
-  const { conversations, sendMessage, markConversationRead } = useSerambi();
+  const { conversations, loadConversationMessages, sendMessage, markConversationRead } = useSerambi();
 
   const thread =
     conversations.find((c) => c.id === params.threadId) ?? conversations[0];
+  const threadId = thread?.id ?? params.threadId;
 
   const [draft, setDraft] = useState("");
   const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
+  const [peerTyping, setPeerTyping] = useState(false);
 
   useEffect(() => {
-    if (thread.unread) {
-      markConversationRead(thread.id);
+    if (!threadId) return;
+    void loadConversationMessages(threadId);
+    const room = `conversation:${threadId}`;
+    serambiWS.joinRoom(room);
+    const unsub = serambiWS.subscribe((ev) => {
+      if (ev.event === "typing" && ev.payload?.conversation_id === threadId) {
+        setPeerTyping(Boolean(ev.payload.is_typing));
+      }
+    });
+    return () => {
+      unsub();
+      serambiWS.leaveRoom(room);
+    };
+  }, [threadId, loadConversationMessages]);
+
+  useEffect(() => {
+    if (thread?.unread) {
+      void markConversationRead(thread.id);
     }
-  }, [markConversationRead, thread.id, thread.unread]);
+  }, [markConversationRead, thread?.id, thread?.unread]);
+
+  if (!thread) {
+    return (
+      <MobileShell viewport="fixed" className="items-center justify-center px-4">
+        <div className="text-center space-y-3">
+          <p className="text-[13px] text-muted-foreground">Memuat percakapan...</p>
+          <Link href="/messages" className="text-[13px] font-medium text-primary hover:underline">
+            Kembali ke Pesan
+          </Link>
+        </div>
+      </MobileShell>
+    );
+  }
 
   function handleSend(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!draft.trim()) return;
-    sendMessage(thread.id, draft);
+    if (!draft.trim() || !thread) return;
+    const text = draft;
     setDraft("");
+    serambiWS.send("typing", { conversation_id: thread.id, is_typing: false });
+    void sendMessage(thread.id, text);
   }
 
   return (
@@ -90,7 +124,11 @@ export function ChatThreadClient() {
               {thread.name}
             </span>
             <span className="text-[11px] font-medium text-primary leading-tight">
-              {thread.isOnline ? "Aktif sekarang" : `@${thread.username}`}
+              {peerTyping
+                ? "Sedang mengetik..."
+                : thread.isOnline
+                  ? "Aktif sekarang"
+                  : `@${thread.username}`}
             </span>
           </div>
         </div>
@@ -295,7 +333,13 @@ export function ChatThreadClient() {
             aria-label="Tulis pesan"
             placeholder="Tulis pesan..."
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              serambiWS.send("typing", {
+                conversation_id: thread.id,
+                is_typing: e.target.value.trim().length > 0,
+              });
+            }}
             className="flex-1 min-w-0 min-h-[44px] h-11 px-3 bg-muted border border-border rounded-md text-[14px] text-foreground placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-primary"
           />
 

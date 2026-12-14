@@ -49,9 +49,9 @@ export default function MessagesPage() {
     return matchTab && matchQuery;
   });
 
-  function handleSaveNote(e: FormEvent<HTMLFormElement>) {
+  async function handleSaveNote(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    updateOwnNote(noteDraft);
+    await updateOwnNote(noteDraft);
     setNoteDialogOpen(false);
   }
 

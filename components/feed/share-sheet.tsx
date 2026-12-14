@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { cn } from "cn";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -19,10 +19,13 @@ import {
   PlusCircleIcon,
   UploadShareIcon,
 } from "@/components/icons/serambi-icons";
-import { SHARE_FRIENDS } from "@/lib/mock-serambi";
+import { useSerambi } from "@/components/providers/serambi-state";
+import { apiFetch } from "@/lib/api-client";
+import { FALLBACK_AVATAR, type SearchResponseDTO } from "@/lib/api-types";
 
 export type ShareTarget = {
   id: string;
+  kind?: "post" | "reel";
   username: string;
   caption: string;
 };
@@ -34,16 +37,62 @@ type ShareSheetProps = {
 };
 
 function ShareSheetBody({ target }: { target: ShareTarget }) {
+  const { conversations, batchShare, recordShare } = useSerambi();
   const [query, setQuery] = useState("");
-  const [selectedIds, setSelectedIds] = useState<string[]>(["f-1", "f-2"]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [remoteUsers, setRemoteUsers] = useState<
+    { id: string; username: string; displayName: string; avatarUrl: string }[]
+  >([]);
 
-  const filteredFriends = SHARE_FRIENDS.filter((f) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return f.displayName.toLowerCase().includes(q) || f.username.toLowerCase().includes(q);
-  });
+  useEffect(() => {
+    const q = query.trim();
+    if (!q) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiFetch<SearchResponseDTO>(
+          `/search?q=${encodeURIComponent(q)}&type=users&limit=12`
+        );
+        if (!cancelled) {
+          setRemoteUsers(
+            (res.users ?? []).map((u) => ({
+              id: u.id,
+              username: u.username,
+              displayName: u.full_name || u.username,
+              avatarUrl: u.avatar_url || FALLBACK_AVATAR,
+            }))
+          );
+        }
+      } catch {
+        // ignore search failure
+      }
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query]);
+
+  const baseFriends = conversations
+    .filter((c) => Boolean(c.peerId))
+    .map((c) => ({
+      id: c.peerId as string,
+      username: c.username,
+      displayName: c.name,
+      avatarUrl: c.avatarUrl,
+    }));
+
+  const filteredFriends = query.trim()
+    ? remoteUsers.length > 0
+      ? remoteUsers
+      : baseFriends.filter(
+          (f) =>
+            f.displayName.toLowerCase().includes(query.trim().toLowerCase()) ||
+            f.username.toLowerCase().includes(query.trim().toLowerCase())
+        )
+    : baseFriends;
 
   function toggleFriend(id: string) {
     setFeedback(null);
@@ -52,14 +101,21 @@ function ShareSheetBody({ target }: { target: ShareTarget }) {
     );
   }
 
-  function handleSend() {
+  async function handleSend() {
     if (selectedIds.length === 0) return;
-    setFeedback(`Terkirim ke ${selectedIds.length} teman`);
-    setNote("");
+    try {
+      await batchShare(target.kind ?? "post", target.id, selectedIds, note);
+      setFeedback(`Terkirim ke ${selectedIds.length} teman`);
+      setNote("");
+      setSelectedIds([]);
+    } catch {
+      setFeedback("Gagal mengirim ke teman");
+    }
   }
 
   async function handleCopyLink() {
     const url = `${window.location.origin}/?post=${target.id}`;
+    void recordShare(target.kind ?? "post", target.id);
     try {
       await navigator.clipboard.writeText(url);
       setFeedback("Tautan disalin");
@@ -70,6 +126,7 @@ function ShareSheetBody({ target }: { target: ShareTarget }) {
 
   async function handleWebShare() {
     const url = `${window.location.origin}/?post=${target.id}`;
+    void recordShare(target.kind ?? "post", target.id);
     if (navigator.share) {
       try {
         await navigator.share({

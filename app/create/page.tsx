@@ -34,6 +34,7 @@ export default function CreatePage() {
     createDraft.media.map((m) => m.url)
   );
   const [mode, setMode] = useState<CreateContentMode>(createDraft.mode);
+  const [filesMap, setFilesMap] = useState<Record<string, File>>(() => createDraft.files ?? {});
   const createdBlobsRef = useRef<string[]>([]);
   const keptUrlsRef = useRef<string[]>([]);
 
@@ -76,10 +77,18 @@ export default function CreatePage() {
         id: `local-${Date.now()}-${idx}`,
         url,
         alt: file.name,
+        file,
       };
     });
 
-    setGallery((prev) => [...uploaded, ...prev]);
+    setFilesMap((prev) => {
+      const next = { ...prev };
+      for (const item of uploaded) {
+        next[item.url] = item.file;
+      }
+      return next;
+    });
+    setGallery((prev) => [...uploaded.map(({ id, url, alt }) => ({ id, url, alt })), ...prev]);
     setSelectedUrls(uploaded.map((u) => u.url));
   }
 
@@ -98,6 +107,7 @@ export default function CreatePage() {
     updateCreateDraft({
       mode,
       media: finalMedia,
+      files: filesMap,
     });
     router.push("/create/editor");
   }

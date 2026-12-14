@@ -28,6 +28,7 @@ export default function ReelsPage() {
   const {
     user,
     reels,
+    loadReels,
     toggleLikeReel,
     toggleSaveReel,
     toggleFollowReel,
@@ -38,10 +39,14 @@ export default function ReelsPage() {
   const [commentReelId, setCommentReelId] = useState<string | null>(null);
   const [shareReelId, setShareReelId] = useState<string | null>(null);
 
-  const visibleReels =
-    tab === "friends" ? reels.filter((r) => r.friendsMode) : reels;
+  const visibleReels = reels;
   const activeCommentReel = reels.find((r) => r.id === commentReelId) ?? null;
   const activeShareReel = reels.find((r) => r.id === shareReelId) ?? null;
+
+  function switchTab(nextTab: "reels" | "friends") {
+    setTab(nextTab);
+    void loadReels(nextTab === "friends" ? "friends" : "all");
+  }
 
   return (
     <MobileShell viewport="fixed">
@@ -76,7 +81,7 @@ export default function ReelsPage() {
                     type="button"
                     role="tab"
                     aria-selected={tab === "reels"}
-                    onClick={() => setTab("reels")}
+                    onClick={() => switchTab("reels")}
                     className={cn(
                       "min-h-[44px] inline-flex flex-col items-center justify-center transition-colors duration-120",
                       tab === "reels" ? "text-on-video" : "text-on-video/80 hover:text-on-video"
@@ -94,7 +99,7 @@ export default function ReelsPage() {
                     type="button"
                     role="tab"
                     aria-selected={tab === "friends"}
-                    onClick={() => setTab("friends")}
+                    onClick={() => switchTab("friends")}
                     className={cn(
                       "min-h-[44px] inline-flex items-center gap-2 transition-colors duration-120",
                       tab === "friends" ? "text-on-video" : "text-on-video/80 hover:text-on-video"
@@ -281,6 +286,7 @@ export default function ReelsPage() {
           activeShareReel
             ? {
                 id: activeShareReel.id,
+                kind: "reel",
                 username: activeShareReel.username,
                 caption: activeShareReel.caption,
               }

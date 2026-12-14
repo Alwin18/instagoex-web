@@ -10,7 +10,6 @@ import { ChevronLeftIcon } from "@/components/icons/serambi-icons";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { useSerambi } from "@/components/providers/serambi-state";
-import { AVATARS } from "@/lib/mock-serambi";
 
 const GROUPS: ("Hari ini" | "Minggu ini" | "Sebelumnya")[] = [
   "Hari ini",
@@ -30,7 +29,7 @@ export default function NotificationsPage() {
   } = useSerambi();
 
   useEffect(() => {
-    clearUnreadNotifications();
+    void clearUnreadNotifications();
   }, [clearUnreadNotifications]);
 
   return (
@@ -55,14 +54,17 @@ export default function NotificationsPage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="flex items-center -space-x-2">
-                <Avatar className="w-9 h-9 border-2 border-card after:hidden">
-                  <AvatarImage src={AVATARS.bagas} alt="bima.karya" />
-                  <AvatarFallback className="text-xs bg-muted">BK</AvatarFallback>
-                </Avatar>
-                <Avatar className="w-9 h-9 border-2 border-card after:hidden">
-                  <AvatarImage src={AVATARS.citra} alt="citra.dapur" />
-                  <AvatarFallback className="text-xs bg-muted">CD</AvatarFallback>
-                </Avatar>
+                {(followRequests.slice(0, 2).length > 0
+                  ? followRequests.slice(0, 2)
+                  : [{ id: "self", username: user.username || "SR", avatarUrl: user.avatarUrl }]
+                ).map((item) => (
+                  <Avatar key={item.id} className="w-9 h-9 border-2 border-card after:hidden">
+                    <AvatarImage src={item.avatarUrl} alt={item.username} />
+                    <AvatarFallback className="text-xs bg-muted">
+                      {item.username.slice(0, 2).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                ))}
               </div>
               <div>
                 <div className="text-[14px] font-semibold text-foreground">
@@ -107,7 +109,7 @@ export default function NotificationsPage() {
               <div className="flex items-center gap-1 shrink-0">
                 <Button
                   type="button"
-                  onClick={() => handleFollowRequest(req.id)}
+                  onClick={() => void handleFollowRequest(req.id, true)}
                   className="min-h-[44px] h-11 px-3 bg-primary text-primary-foreground rounded-md text-[12px] font-medium"
                 >
                   Terima
@@ -115,7 +117,7 @@ export default function NotificationsPage() {
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => handleFollowRequest(req.id)}
+                  onClick={() => void handleFollowRequest(req.id, false)}
                   className="min-h-[44px] h-11 px-3 border border-border rounded-md text-[12px] font-medium"
                 >
                   Hapus

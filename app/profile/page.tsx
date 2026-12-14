@@ -23,11 +23,11 @@ import { BottomNav } from "@/components/layout/bottom-nav";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { useSerambi } from "@/components/providers/serambi-state";
 import { StoryAvatar } from "@/components/ui/story-avatar";
-import { PROFILE_GALLERY, PROFILE_HIGHLIGHTS } from "@/lib/mock-serambi";
+import { FALLBACK_MEDIA } from "@/lib/api-types";
 
 /** Screen 05 — Profil (Avatar, statistik, bio, sorotan cerita, 4 tab & grid 3:4). */
 export default function ProfilePage() {
-  const { user, posts, reels } = useSerambi();
+  const { user, myPostTiles, loadMyProfileTab, highlights } = useSerambi();
   const [copiedNotice, setCopiedNotice] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -39,7 +39,9 @@ export default function ProfilePage() {
 
   async function handleShareProfile() {
     try {
-      await navigator.clipboard.writeText(`https://${user.website}`);
+      await navigator.clipboard.writeText(
+        user.website ? `https://${user.website.replace(/^https?:\/\//, "")}` : window.location.href
+      );
     } catch {
       // fallback silent
     }
@@ -48,34 +50,33 @@ export default function ProfilePage() {
     copyTimerRef.current = setTimeout(() => setCopiedNotice(false), 2000);
   }
 
-  const userPostTiles = posts
-    .filter((p) => p.username === user.username)
-    .map((p) => ({
-      id: p.id,
-      imageUrl: p.media[0]?.url ?? "",
-      alt: p.media[0]?.alt ?? p.caption,
-      kind: (p.media.length > 1 ? "carousel" : "photo") as "photo" | "carousel" | "reel",
-      filterStyle: p.filterStyle,
-    }));
+  const gridItems = myPostTiles.grid.map((item) => ({
+    id: item.id,
+    imageUrl: item.thumbnail_url || FALLBACK_MEDIA,
+    alt: `Postingan ${user.username}`,
+    kind: item.tile_kind,
+  }));
 
-  const gridItems = [
-    ...userPostTiles,
-    ...PROFILE_GALLERY.map((item) => ({ ...item, filterStyle: undefined })),
-  ];
+  const reelItems = myPostTiles.reels.map((item) => ({
+    id: item.id,
+    imageUrl: item.thumbnail_url || FALLBACK_MEDIA,
+    alt: `Reel ${user.username}`,
+    kind: item.tile_kind,
+  }));
 
-  const userReelTiles = reels
-    .filter((r) => r.username === user.username)
-    .map((r) => ({
-      id: r.id,
-      imageUrl: r.imageUrl,
-      alt: r.alt,
-      kind: "reel" as const,
-    }));
+  const repostItems = myPostTiles.repost.map((item) => ({
+    id: item.id,
+    imageUrl: item.thumbnail_url || FALLBACK_MEDIA,
+    alt: `Repost ${user.username}`,
+    kind: item.tile_kind,
+  }));
 
-  const reelItems = [
-    ...userReelTiles,
-    ...PROFILE_GALLERY.filter((item) => item.kind === "reel"),
-  ];
+  const taggedItems = myPostTiles.tagged.map((item) => ({
+    id: item.id,
+    imageUrl: item.thumbnail_url || FALLBACK_MEDIA,
+    alt: `Ditandai ${user.username}`,
+    kind: item.tile_kind,
+  }));
 
   return (
     <MobileShell>
@@ -189,22 +190,22 @@ export default function ProfilePage() {
         {/* Highlights Row */}
         <section aria-label="Sorotan cerita" className="py-3 border-b border-border">
           <div className="flex items-start gap-3 overflow-x-auto px-4 no-scrollbar">
-            {PROFILE_HIGHLIGHTS.map((highlight) => (
+            {highlights.map((highlight) => (
               <Link
                 key={highlight.id}
-                href={`/stories/${highlight.storyUsername}`}
+                href={`/stories/${user.username}`}
                 className="flex flex-col items-center gap-1 shrink-0 w-[64px]"
               >
                 <div className="p-1 rounded-full border border-border bg-card">
                   <Avatar className="w-14 h-14 after:hidden">
-                    <AvatarImage src={highlight.imageUrl} alt={highlight.label} />
+                    <AvatarImage src={highlight.cover_url || user.avatarUrl} alt={highlight.title} />
                     <AvatarFallback className="text-xs bg-muted">
-                      {highlight.label.slice(0, 2).toUpperCase()}
+                      {highlight.title.slice(0, 2).toUpperCase()}
                     </AvatarFallback>
                   </Avatar>
                 </div>
                 <span className="text-[11px] leading-[14px] font-medium text-foreground truncate w-full text-center">
-                  {highlight.label}
+                  {highlight.title}
                 </span>
               </Link>
             ))}
@@ -224,7 +225,15 @@ export default function ProfilePage() {
         </section>
 
         {/* Profile Tabs: Grid, Reels, Repost, Tagged */}
-        <Tabs defaultValue="grid" className="gap-0">
+        <Tabs
+          defaultValue="grid"
+          onValueChange={(val) => {
+            if (val === "grid" || val === "reels" || val === "repost" || val === "tagged") {
+              void loadMyProfileTab(val);
+            }
+          }}
+          className="gap-0"
+        >
           <TabsList
             variant="line"
             aria-label="Tab profil"
@@ -286,11 +295,6 @@ export default function ProfilePage() {
                     fill
                     sizes="140px"
                     className="object-cover"
-                    style={
-                      item.filterStyle && item.filterStyle !== "none"
-                        ? { filter: item.filterStyle }
-                        : undefined
-                    }
                   />
                   {item.kind === "carousel" && (
                     <span
@@ -338,16 +342,44 @@ export default function ProfilePage() {
             </section>
           </TabsContent>
 
-          <TabsContent value="repost" className="mt-0 p-8 text-center">
-            <p className="text-[13px] text-muted-foreground">
-              Belum ada postingan ulang.
-            </p>
+          <TabsContent value="repost" className="mt-0">
+            {repostItems.length > 0 ? (
+              <section aria-label="Galeri Repost" className="grid grid-cols-3 gap-1 p-1">
+                {repostItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="relative aspect-[3/4] bg-muted rounded-md overflow-hidden"
+                  >
+                    <Image src={item.imageUrl} alt={item.alt} fill sizes="140px" className="object-cover" />
+                  </div>
+                ))}
+              </section>
+            ) : (
+              <div className="p-8 text-center">
+                <p className="text-[13px] text-muted-foreground">Belum ada postingan ulang.</p>
+              </div>
+            )}
           </TabsContent>
 
-          <TabsContent value="tagged" className="mt-0 p-8 text-center">
-            <p className="text-[13px] text-muted-foreground">
-              Belum ada postingan yang menandai Anda.
-            </p>
+          <TabsContent value="tagged" className="mt-0">
+            {taggedItems.length > 0 ? (
+              <section aria-label="Galeri Ditandai" className="grid grid-cols-3 gap-1 p-1">
+                {taggedItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="relative aspect-[3/4] bg-muted rounded-md overflow-hidden"
+                  >
+                    <Image src={item.imageUrl} alt={item.alt} fill sizes="140px" className="object-cover" />
+                  </div>
+                ))}
+              </section>
+            ) : (
+              <div className="p-8 text-center">
+                <p className="text-[13px] text-muted-foreground">
+                  Belum ada postingan yang menandai Anda.
+                </p>
+              </div>
+            )}
           </TabsContent>
         </Tabs>
       </main>

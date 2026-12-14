@@ -20,40 +20,65 @@ export default function EditProfilePage() {
   const { user, updateUser } = useSerambi();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [fullName, setFullName] = useState(user.fullName);
-  const [username, setUsername] = useState(user.username);
-  const [bio, setBio] = useState(user.bio);
-  const [website, setWebsite] = useState(user.website);
-  const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl);
+  const [draftFullName, setDraftFullName] = useState<string | null>(null);
+  const [draftUsername, setDraftUsername] = useState<string | null>(null);
+  const [draftBio, setDraftBio] = useState<string | null>(null);
+  const [draftWebsite, setDraftWebsite] = useState<string | null>(null);
+  const [draftAvatarUrl, setDraftAvatarUrl] = useState<string | null>(null);
+  const [avatarFile, setAvatarFile] = useState<File | undefined>(undefined);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const fullName = draftFullName ?? user.fullName;
+  const username = draftUsername ?? user.username;
+  const bio = draftBio ?? user.bio;
+  const website = draftWebsite ?? user.website;
+  const avatarUrl = draftAvatarUrl ?? user.avatarUrl;
 
   function handleAvatarChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file || !file.type.startsWith("image/")) return;
+    setAvatarFile(file);
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
-        setAvatarUrl(reader.result);
+        setDraftAvatarUrl(reader.result);
       }
     };
     reader.readAsDataURL(file);
   }
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!fullName.trim() || !username.trim()) {
       setError("Nama dan nama pengguna wajib diisi.");
       return;
     }
 
-    updateUser({
-      fullName: fullName.trim(),
-      username: username.trim().toLowerCase(),
-      bio: bio.slice(0, MAX_BIO),
-      website: website.trim().replace(/^https?:\/\//, ""),
-      avatarUrl,
-    });
-    router.push("/profile");
+    const rawWeb = website.trim();
+    const formattedWebsite =
+      rawWeb === ""
+        ? ""
+        : /^https?:\/\//i.test(rawWeb)
+          ? rawWeb
+          : `https://${rawWeb}`;
+
+    setError(null);
+    setSaving(true);
+    try {
+      await updateUser({
+        fullName: fullName.trim(),
+        username: username.trim().toLowerCase(),
+        bio: bio.slice(0, MAX_BIO),
+        website: formattedWebsite,
+        avatarFile,
+      });
+      router.push("/profile");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gagal menyimpan profil.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -75,9 +100,10 @@ export default function EditProfilePage() {
         <Button
           type="submit"
           form="edit-profile-form"
+          disabled={saving}
           className="min-h-[44px] h-11 px-4 bg-primary text-primary-foreground rounded-md text-[14px] font-semibold hover:bg-primary/90"
         >
-          Simpan
+          {saving ? "Menyimpan..." : "Simpan"}
         </Button>
       </header>
 
@@ -115,7 +141,7 @@ export default function EditProfilePage() {
             <Input
               id="edit-name"
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
+              onChange={(e) => setDraftFullName(e.target.value)}
               className="min-h-[44px] h-11 bg-muted border border-border rounded-md px-3 text-[14px] text-foreground"
             />
           </div>
@@ -130,7 +156,7 @@ export default function EditProfilePage() {
             <Input
               id="edit-username"
               value={username}
-              onChange={(e) => setUsername(e.target.value.toLowerCase())}
+              onChange={(e) => setDraftUsername(e.target.value.toLowerCase())}
               className="min-h-[44px] h-11 bg-muted border border-border rounded-md px-3 text-[14px] text-foreground"
             />
           </div>
@@ -149,7 +175,7 @@ export default function EditProfilePage() {
               rows={3}
               maxLength={MAX_BIO}
               value={bio}
-              onChange={(e) => setBio(e.target.value)}
+              onChange={(e) => setDraftBio(e.target.value)}
               className="bg-muted border border-border rounded-md px-3 py-2 text-[14px] leading-[21px] text-foreground resize-none"
             />
           </div>
@@ -164,7 +190,7 @@ export default function EditProfilePage() {
             <Input
               id="edit-website"
               value={website}
-              onChange={(e) => setWebsite(e.target.value)}
+              onChange={(e) => setDraftWebsite(e.target.value)}
               className="min-h-[44px] h-11 bg-muted border border-border rounded-md px-3 text-[14px] text-foreground"
             />
           </div>

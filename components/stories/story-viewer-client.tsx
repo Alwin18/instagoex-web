@@ -40,7 +40,7 @@ function StoryViewerBody({
   onPrevStory,
   onNextStory,
 }: StoryViewerBodyProps) {
-  const { markStorySeen } = useSerambi();
+  const { markStorySeen, likeStorySegment, voteStoryPoll, replyStory } = useSerambi();
 
   const [segmentIdx, setSegmentIdx] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -52,8 +52,8 @@ function StoryViewerBody({
   const segment = story.segments[segmentIdx] ?? story.segments[0];
 
   useEffect(() => {
-    markStorySeen(story.username);
-  }, [markStorySeen, story.username]);
+    void markStorySeen(story.username, segment?.id);
+  }, [markStorySeen, story.username, segment?.id]);
 
   function goNext() {
     if (segmentIdx < story.segments.length - 1) {
@@ -77,15 +77,22 @@ function StoryViewerBody({
     }
   }
 
-  function handleReply(e: FormEvent<HTMLFormElement>) {
+  async function handleReply(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!replyText.trim()) return;
+    if (!replyText.trim() || !segment) return;
+    const msg = replyText.trim();
     setReplyText("");
-    setToast(`Balasan terkirim ke ${story.username}`);
+    try {
+      await replyStory(segment.id, msg);
+      setToast(`Balasan terkirim ke ${story.username}`);
+    } catch {
+      setToast("Gagal mengirim balasan");
+    }
   }
 
   function handleVote(segmentId: string, optionId: string) {
     setPollVotes((prev) => ({ ...prev, [segmentId]: optionId }));
+    void voteStoryPoll(segmentId, optionId);
   }
 
   const pollResults = segment.poll
@@ -289,7 +296,12 @@ function StoryViewerBody({
               key={reaction.label}
               type="button"
               aria-label={reaction.label}
-              onClick={() => setToast(`Mengirim ${reaction.emoji} ke ${story.username}`)}
+              onClick={() => {
+                if (segment) {
+                  void replyStory(segment.id, reaction.emoji);
+                }
+                setToast(`Mengirim ${reaction.emoji} ke ${story.username}`);
+              }}
               className="w-[44px] h-[44px] rounded-full bg-video-scrim/75 border border-on-video/25 text-on-video flex items-center justify-center text-[16px] hover:bg-video-scrim/90 transition-colors duration-120"
             >
               {reaction.emoji}
@@ -313,7 +325,13 @@ function StoryViewerBody({
             type="button"
             aria-label="Suka cerita"
             aria-pressed={liked}
-            onClick={() => setLiked((prev) => !prev)}
+            onClick={() => {
+              const nextLiked = !liked;
+              setLiked(nextLiked);
+              if (segment) {
+                void likeStorySegment(segment.id, nextLiked);
+              }
+            }}
             className={cn(
               "w-[44px] h-[44px] rounded-md inline-flex items-center justify-center hover:bg-on-video/15 shrink-0",
               liked ? "text-destructive" : "text-on-video"
@@ -340,25 +358,47 @@ function StoryViewerBody({
 export function StoryViewerClient() {
   const params = useParams<{ username: string }>();
   const router = useRouter();
-  const { stories } = useSerambi();
+  const { stories, loadStorySegments } = useSerambi();
 
   const rawUsername = decodeURIComponent(params.username ?? "");
-  const storyIdx = Math.max(
-    0,
-    stories.findIndex((s) => s.username === rawUsername)
-  );
-  const story = stories[storyIdx] ?? stories[0];
+
+  useEffect(() => {
+    if (!rawUsername) return;
+    void loadStorySegments(rawUsername);
+  }, [rawUsername, loadStorySegments]);
+
+  const storyIdx = stories.findIndex((s) => s.username === rawUsername);
+  const effectiveIdx = storyIdx >= 0 ? storyIdx : 0;
+  const story = stories[effectiveIdx];
+
+  if (!story || story.segments.length === 0) {
+    return (
+      <MobileShell viewport="fixed" className="bg-video-scrim items-center justify-center px-4">
+        <div className="text-center space-y-3">
+          <p className="text-[13px] text-on-video/85">
+            {story ? "Memuat segmen cerita..." : "Cerita tidak tersedia."}
+          </p>
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-md bg-card text-foreground text-[13px] font-medium"
+          >
+            Kembali ke Beranda
+          </Link>
+        </div>
+      </MobileShell>
+    );
+  }
 
   return (
     <StoryViewerBody
       key={story.username}
       story={story}
-      hasPrevStory={storyIdx > 0}
-      hasNextStory={storyIdx < stories.length - 1}
-      onPrevStory={() => router.push(`/stories/${stories[storyIdx - 1].username}`)}
+      hasPrevStory={effectiveIdx > 0}
+      hasNextStory={effectiveIdx < stories.length - 1}
+      onPrevStory={() => router.push(`/stories/${stories[effectiveIdx - 1].username}`)}
       onNextStory={() => {
-        if (storyIdx < stories.length - 1) {
-          router.push(`/stories/${stories[storyIdx + 1].username}`);
+        if (effectiveIdx < stories.length - 1) {
+          router.push(`/stories/${stories[effectiveIdx + 1].username}`);
         } else {
           router.push("/");
         }

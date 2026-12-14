@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Image from "next/image";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,26 +20,28 @@ import {
 } from "@/components/icons/serambi-icons";
 import { MobileShell } from "@/components/layout/mobile-shell";
 import { useSerambi } from "@/components/providers/serambi-state";
+import { apiFetch } from "@/lib/api-client";
+import type { LiveDetailDTO } from "@/lib/api-types";
 import { MEDIA } from "@/lib/mock-serambi";
+import { serambiWS } from "@/lib/ws-client";
 
 type LiveComment = {
   id: string;
   username: string;
   text: string;
+  isPinned?: boolean;
 };
-
-const INITIAL_LIVE_COMMENTS: LiveComment[] = [
-  { id: "lc-1", username: "raka.motret", text: "Warnanya adem banget Nad!" },
-  { id: "lc-2", username: "tarilestari", text: "Semangat live-nya!" },
-  { id: "lc-3", username: "citra.dapur", text: "Bisa pesan cangkirnya lewat DM?" },
-];
 
 /** Screen 12 — Live (Siaran langsung full-screen, komentar disematkan, & konfirmasi akhiri). */
 export default function LivePage() {
-  const { user } = useSerambi();
+  const router = useRouter();
+  const { user, isAuthenticated } = useSerambi();
 
-  const [seconds, setSeconds] = useState(12 * 60 + 48);
-  const [comments, setComments] = useState<LiveComment[]>(INITIAL_LIVE_COMMENTS);
+  const [liveId, setLiveId] = useState<string | null>(null);
+  const [viewerCount, setViewerCount] = useState(1);
+  const [pinnedComment, setPinnedComment] = useState<LiveComment | null>(null);
+  const [seconds, setSeconds] = useState(0);
+  const [comments, setComments] = useState<LiveComment[]>([]);
   const [commentInput, setCommentInput] = useState("");
   const [heartsCount, setHeartsCount] = useState(0);
   const [endDialogOpen, setEndDialogOpen] = useState(false);
@@ -51,18 +53,98 @@ export default function LivePage() {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (!isAuthenticated || !user.id) return;
+    let mounted = true;
+    let activeLiveId: string | null = null;
+
+    async function initLive() {
+      try {
+        const started = await apiFetch<{ live_id: string }>("/live/start", {
+          method: "POST",
+          body: JSON.stringify({ title: `Live Studio ${user.username}` }),
+        });
+        activeLiveId = started.live_id;
+        if (!mounted) return;
+        setLiveId(started.live_id);
+
+        const detail = await apiFetch<LiveDetailDTO>(`/live/${started.live_id}`);
+        if (!mounted) return;
+        setViewerCount(detail.viewer_count);
+        if (detail.pinned_comment) {
+          setPinnedComment({
+            id: detail.pinned_comment.id,
+            username: detail.pinned_comment.username,
+            text: detail.pinned_comment.content,
+            isPinned: true,
+          });
+        }
+        setComments(
+          (detail.recent_comments ?? []).map((c) => ({
+            id: c.id,
+            username: c.username,
+            text: c.content,
+            isPinned: c.is_pinned,
+          }))
+        );
+        serambiWS.joinRoom(`live:${started.live_id}`);
+      } catch {
+        // user may already have an active stream or backend transient error
+      }
+    }
+
+    void initLive();
+    const unsub = serambiWS.subscribe((ev) => {
+      if (ev.event === "live.comment" && ev.payload?.comment) {
+        const c = ev.payload.comment;
+        setComments((prev) => {
+          if (prev.some((x) => x.id === c.id)) return prev;
+          return [...prev.slice(-4), { id: c.id, username: c.username, text: c.content }];
+        });
+      } else if (ev.event === "live.heart" && ev.payload?.burst_count) {
+        setHeartsCount((prev) => prev + Number(ev.payload.burst_count));
+      } else if (ev.event === "live.viewer_count" && typeof ev.payload?.viewer_count === "number") {
+        setViewerCount(ev.payload.viewer_count);
+      } else if (ev.event === "live.ended") {
+        router.push("/");
+      }
+    });
+
+    return () => {
+      mounted = false;
+      unsub();
+      if (activeLiveId) {
+        serambiWS.leaveRoom(`live:${activeLiveId}`);
+      }
+    };
+  }, [isAuthenticated, user.id, user.username, router]);
+
   const mins = String(Math.floor(seconds / 60)).padStart(2, "0");
   const secs = String(seconds % 60).padStart(2, "0");
 
-  function handleSendComment(e: FormEvent<HTMLFormElement>) {
+  async function handleSendComment(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const trimmed = commentInput.trim();
     if (!trimmed) return;
-    setComments((prev) => [
-      ...prev.slice(-4),
-      { id: `lc-${Date.now()}`, username: user.username, text: trimmed },
-    ]);
     setCommentInput("");
+    if (liveId) {
+      await apiFetch(`/live/${liveId}/comments`, {
+        method: "POST",
+        body: JSON.stringify({ content: trimmed }),
+      }).catch(() => undefined);
+    } else {
+      setComments((prev) => [
+        ...prev.slice(-4),
+        { id: `lc-${Date.now()}`, username: user.username, text: trimmed },
+      ]);
+    }
+  }
+
+  async function handleEndLive() {
+    if (liveId) {
+      await apiFetch(`/live/${liveId}/end`, { method: "POST" }).catch(() => undefined);
+    }
+    router.push("/");
   }
 
   return (
@@ -96,7 +178,7 @@ export default function LivePage() {
               </span>
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-video-scrim/75 text-on-video font-mono text-[11px] leading-none tabular-nums">
                 <EyeIcon className="w-3.5 h-3.5" strokeWidth={2} />
-                <span>{142 + heartsCount}</span>
+                <span>{viewerCount + heartsCount}</span>
               </span>
               <span className="font-mono text-[11px] text-on-video tabular-nums">
                 {mins}:{secs}
@@ -119,14 +201,17 @@ export default function LivePage() {
         <div className="flex items-end justify-between gap-2">
           <div className="flex-1 min-w-0 space-y-1 bg-video-scrim/60 rounded-md p-2">
             {/* Pinned Comment */}
-            <div className="border-b border-on-video/20 pb-1 space-y-0.5">
-              <span className="text-[11px] font-medium text-on-video/85 block">
-                Disematkan
-              </span>
-              <p className="text-[13px] leading-[19px] text-on-video text-pretty">
-                <span className="font-semibold">{user.username}</span> Bahas glasir sage &amp; tanya jawab keramik!
-              </p>
-            </div>
+            {pinnedComment && (
+              <div className="border-b border-on-video/20 pb-1 space-y-0.5">
+                <span className="text-[11px] font-medium text-on-video/85 block">
+                  Disematkan
+                </span>
+                <p className="text-[13px] leading-[19px] text-on-video text-pretty">
+                  <span className="font-semibold">{pinnedComment.username}</span>{" "}
+                  {pinnedComment.text}
+                </p>
+              </div>
+            )}
 
             {comments.map((c) => (
               <p key={c.id} className="text-[13px] leading-[19px] text-on-video">
@@ -175,7 +260,14 @@ export default function LivePage() {
           <button
             type="button"
             aria-label="Kirim suka"
-            onClick={() => setHeartsCount((prev) => prev + 1)}
+            onClick={() => {
+              if (liveId) {
+                void apiFetch(`/live/${liveId}/like`, { method: "POST" }).catch(() => undefined);
+                serambiWS.send("live.heart", { live_id: liveId });
+              } else {
+                setHeartsCount((prev) => prev + 1);
+              }
+            }}
             className="w-[44px] h-[44px] rounded-md bg-video-scrim/70 border border-on-video/25 text-destructive inline-flex items-center justify-center shrink-0"
           >
             <HeartIcon active className="w-5 h-5" />
@@ -208,8 +300,8 @@ export default function LivePage() {
               Batal
             </Button>
             <Button
-              nativeButton={false}
-              render={<Link href="/" />}
+              type="button"
+              onClick={() => void handleEndLive()}
               className="min-h-[44px] h-11 bg-destructive text-on-destructive hover:bg-destructive/90 rounded-md text-[12px] font-semibold"
             >
               Akhiri Live

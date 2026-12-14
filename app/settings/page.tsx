@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,8 +28,7 @@ import { useSerambi } from "@/components/providers/serambi-state";
 
 /** Screen 16B — Pengaturan Akun & Privasi sesuai Design System Serambi. */
 export default function SettingsPage() {
-  const router = useRouter();
-  const { user, updateUser } = useSerambi();
+  const { user, updatePrivacy, logout } = useSerambi();
   const [logoutOpen, setLogoutOpen] = useState(false);
 
   return (
@@ -78,7 +76,7 @@ export default function SettingsPage() {
               <Switch
                 id="private-account-switch"
                 checked={user.isPrivate}
-                onCheckedChange={(checked) => updateUser({ isPrivate: checked })}
+                onCheckedChange={(checked) => void updatePrivacy(checked)}
               />
             </div>
 
@@ -189,7 +187,7 @@ export default function SettingsPage() {
             </Button>
             <Button
               type="button"
-              onClick={() => router.push("/login")}
+              onClick={() => void logout()}
               className="min-h-[44px] h-11 bg-destructive text-on-destructive hover:bg-destructive/90 rounded-md text-[12px] font-semibold"
             >
               Keluar

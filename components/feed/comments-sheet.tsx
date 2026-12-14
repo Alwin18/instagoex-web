@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { cn } from "cn";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Input } from "@/components/ui/input";
@@ -36,25 +36,34 @@ const QUICK_EMOJIS = ["❤️", "🙌", "🔥", "👏", "😍", "☕"];
 
 /** Bottom sheet komentar berulir untuk Feed maupun Reels (Screen 13 — Komentar). */
 export function CommentsSheet({ target, open, onOpenChange }: CommentsSheetProps) {
-  const { user, addComment, toggleLikeComment } = useSerambi();
+  const { user, loadComments, addComment, toggleLikeComment } = useSerambi();
   const [sortBy, setSortBy] = useState<"Terpopuler" | "Terbaru">("Terpopuler");
   const [draft, setDraft] = useState("");
   const [replyingTo, setReplyingTo] = useState<{ id: string; username: string } | null>(null);
   const [expandedReplies, setExpandedReplies] = useState<Record<string, boolean>>({});
 
+  const targetId = target?.id;
+  const targetKind = target?.kind;
+
+  useEffect(() => {
+    if (!open || !targetId || !targetKind) return;
+    void loadComments(targetKind, targetId, sortBy === "Terbaru" ? "newest" : "top");
+  }, [open, targetId, targetKind, sortBy, loadComments]);
+
   if (!target) return null;
 
-  const sortedComments =
-    sortBy === "Terbaru" ? [...target.comments].reverse() : target.comments;
+  const sortedComments = target.comments;
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!target || !draft.trim()) return;
-    addComment(target.kind, target.id, draft, replyingTo?.id);
+    const text = draft;
+    const parentId = replyingTo?.id;
     setDraft("");
-    if (replyingTo) {
-      setExpandedReplies((prev) => ({ ...prev, [replyingTo.id]: true }));
-      setReplyingTo(null);
+    setReplyingTo(null);
+    await addComment(target.kind, target.id, text, parentId);
+    if (parentId) {
+      setExpandedReplies((prev) => ({ ...prev, [parentId]: true }));
     }
   }
 
